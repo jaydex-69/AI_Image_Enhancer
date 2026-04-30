@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Image Upscaler</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0f0f;
+      color: #fff;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #6366f1, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p.subtitle {
+      text-align: center;
+      color: #888;
+      margin-bottom: 40px;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; }
+
+    .upload-area {
+      background: #1a1a1a;
+      border-radius: 12px;
+      padding: 32px;
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    #upload_widget {
+      padding: 14px 40px;
+      background: linear-gradient(90deg, #6366f1, #a855f7);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    #upload_widget:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      text-align: center;
+      margin-top: 20px;
+      color: #888;
+      font-size: 14px;
+      min-height: 20px;
+    }
+
+    .images {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 16px;
+    }
+
+    .image-box {
+      background: #1a1a1a;
+      border-radius: 12px;
+      padding: 16px;
+      display: none;
+    }
+
+    .image-box h3 {
+      font-size: 13px;
+      color: #888;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .image-box img {
+      width: 100%;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .download-btn {
+      display: block;
+      margin-top: 12px;
+      padding: 10px;
+      background: #262626;
+      color: #a855f7;
+      text-align: center;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .download-btn:hover { background: #333; }
+
+    @media (max-width: 600px) {
+      .images { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>✨ AI Image Upscaler</h1>
+    <p class="subtitle">Upload your image and get a 4x AI upscaled version instantly</p>
+
+    <div class="upload-area">
+      <button id="upload_widget">📁 Upload Image</button>
+      <p id="status"></p>
+    </div>
+
+    <div class="images">
+      <div class="image-box" id="originalBox">
+        <h3>Original</h3>
+        <img id="originalImg" />
+      </div>
+      <div class="image-box" id="resultBox">
+        <h3>Upscaled 4x</h3>
+        <img id="resultImg" />
+        <a id="downloadLink" class="download-btn" target="_blank">
+          ⬇ Download Upscaled Image
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://upload-widget.cloudinary.com/latest/global/all.js"></script>
+  <script>
+    const myWidget = cloudinary.createUploadWidget({
+      cloudName: 'dxsz1yy17',
+      uploadPreset: 'image_enhancer',
+      folder: 'ai_enhanced_images',
+      multiple: false,
+      maxFileSize: 10000000, // 10MB limit
+      clientAllowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
+    }, (error, result) => {
+      if (error) {
+        document.getElementById('status').textContent = '❌ Upload error: ' + error.message;
+        return;
+      }
+
+      if (result && result.event === 'success') {
+        const imageUrl = result.info.secure_url;
+        console.log('Uploaded to Cloudinary:', imageUrl);
+
+        // Show original image
+        document.getElementById('originalImg').src = imageUrl;
+        document.getElementById('originalBox').style.display = 'block';
+        document.getElementById('resultBox').style.display = 'none';
+
+        // Disable button while processing
+        document.getElementById('upload_widget').disabled = true;
+        document.getElementById('status').textContent = '⏳ Upscaling your image... please wait 20–60 seconds.';
+
+        // Send to backend
+        fetch('http://localhost:5005/enhance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageUrl }),
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.error) {
+            document.getElementById('status').textContent = '❌ Error: ' + data.error;
+          } else {
+            const upscaledUrl = Array.isArray(data.enhancedImage)
+              ? data.enhancedImage[0]
+              : data.enhancedImage;
+
+            document.getElementById('resultImg').src = upscaledUrl;
+            document.getElementById('downloadLink').href = upscaledUrl;
+            document.getElementById('resultBox').style.display = 'block';
+            document.getElementById('status').textContent = '✅ Done! Your image has been upscaled 4x.';
+          }
+
+        })
+        .catch(err => {
+          document.getElementById('status').textContent = '❌ Could not connect to server. Is it running?';
+          console.error(err);
+        })
+        .finally(() => {
+          document.getElementById('upload_widget').disabled = false;
+        });
+      }
+    });
+
+    document.getElementById('upload_widget').addEventListener('click', () => {
+      myWidget.open();
+    });
+  </script>
+</body>
+</html>
